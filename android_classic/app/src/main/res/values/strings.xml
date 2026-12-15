@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">geckoshoppinglist</string>
+    <string name="login_email">E-Mail</string>
+    <string name="login_password">Passwort</string>
+    <string name="login_button">Anmelden</string>
+    <string name="login_missing_fields">Bitte E-Mail und Passwort eingeben.</string>
+    <string name="login_loading">Anmeldung läuft …</string>
+    <string name="login_success">Anmeldung erfolgreich.</string>
+    <string name="login_error">Anmeldung fehlgeschlagen. Bitte Zugangsdaten und Verbindung prüfen.</string>
+    <string name="local_network_granted">Zugriff erlaubt. Bitte erneut anmelden.</string>
+    <string name="local_network_denied">Kein Zugriff auf das lokale Netzwerk. Bitte die Berechtigung in den App-Einstellungen erlauben.</string>
+</resources>
