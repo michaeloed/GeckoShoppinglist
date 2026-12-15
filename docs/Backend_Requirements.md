@@ -1,6 +1,25 @@
 # Backend-Anforderungen und Frontend-Schnittstelle
 
-Dieses Dokument hält den **im Backend derzeit erkennbaren Ist-Stand** als gemeinsame Grundlage für Backend- und Frontend-Arbeit fest. Es beschreibt implementierte Verträge und kennzeichnet offene Punkte ausdrücklich, damit bestehendes Verhalten nicht mit noch zu treffenden Produktentscheidungen verwechselt wird.
+Stand: 15.12.2026
+
+Dieses Dokument ist die gemeinsame Grundlage für Backend und Android-Frontend. Es unterscheidet zwischen **Anforderungen**, dem **aktuellen API-Vertrag** und **offenen Entscheidungen**. Geplante Funktionen sind nicht automatisch implementiert. Die Android-spezifischen Anforderungen und der dortige Entwicklungsstand stehen ergänzend in [Android_Requirements.md](Android_Requirements.md).
+
+## Ziel und Prioritäten
+
+- Eine private Einkaufslisten-App für die Familie; das Backend soll später zu Hause auf einem Raspberry Pi laufen.
+- Der erste Wurf soll einfach und funktional sein. Grundlegender Schutz von Zugangsdaten und Daten ist wichtig, aber aufwendige Absicherung gegen jede Eventualität hat keine Priorität.
+- Zuerst soll die Android-App einen vorhandenen Benutzer anmelden und die Einkaufslisten vom Backend anzeigen. Danach folgen weitere Einkaufslistenfunktionen sowie Offline-Nutzung und Synchronisation.
+- Aktuell sind alle Listen für jeden angemeldeten Benutzer sichtbar. Für den ersten Familien-Prototyp ist dies zunächst akzeptiert; eine Benutzer- oder Familienzuordnung und deren Regeln sind noch zu klären.
+- Der Entwickler möchte selbst programmieren und lernen: kleine, konkrete Schritte, vollständige Testvorgaben und anschließende gemeinsame Prüfung statt umfangreicher fertiger Implementierungen.
+
+## Weitere funktionale Anforderungen
+
+Die folgenden Anforderungen stammen aus der Frontend-Abstimmung und sind noch nicht durch die aktuelle Backend-API abgedeckt:
+
+- Einkaufslisten sollen Einträge enthalten und von mehreren Geräten aus nutzbar und bearbeitbar sein. Einzelheiten zu Feldern und Bedienung der Einträge sind noch offen.
+- Die Android-App soll Listen und Einträge lokal speichern und offline bearbeitbar halten. Lokale Änderungen dürfen bei Verbindungsproblemen nicht verloren gehen und sollen später mit dem Server abgeglichen werden.
+- Der Server stellt den letztlich gemeinsamen Datenstand bereit. Ein Live-Abgleich ist nicht erforderlich; Änderungen dürfen verzögert auf anderen Geräten erscheinen. Bei Verbindung ist ein regelmäßiger Abgleich mehrmals pro Minute gewünscht, wobei die tatsächliche Ausführung insbesondere im Android-Hintergrund eingeschränkt sein kann.
+- Das konkrete Abgleichverfahren, Konfliktregeln und die Behandlung von Löschungen und wiederholten Anfragen sind noch nicht festgelegt. Dafür sind zusätzliche Backend-Schnittstellen erforderlich.
 
 ## Status und Rahmen
 
@@ -8,6 +27,8 @@ Dieses Dokument hält den **im Backend derzeit erkennbaren Ist-Stand** als gemei
 - API-Pfad: `/api`; Standard-Port von Spring Boot ist `8080` (nicht projektspezifisch überschrieben).
 - Persistenz: SQLite unter `./data/gecko-shopping-list.db`; Hibernate aktualisiert das Schema beim Start (`ddl-auto=update`).
 - Die Datenbank enthält derzeit Benutzer und Einkaufslisten.
+- Android-Client: Java laut aktueller Frontend-Abstimmung. Backend und Android werden auch in getrennten Chat-Sessions bearbeitet; Änderungen an Schnittstellen sollen in beiden Dokumenten abgestimmt werden.
+- Lokales HTTP dient der Entwicklung; für den späteren Betrieb ist HTTPS zum Schutz von Zugangsdaten und Tokens vorgesehen. Adresse und konkrete Einrichtung des Raspberry Pi sind noch offen.
 - Die folgenden Endpunkte sind im Code implementiert. Andere hier nicht aufgeführte Funktionen sind nicht als bestehende API vorauszusetzen.
 
 ## Authentifizierung
@@ -21,7 +42,7 @@ Authorization: Bearer <accessToken>
 - Anmeldung gibt ein signiertes JWT (HS256) mit UUID des Benutzers als Subject zurück. Das Token läuft nach einer Stunde ab.
 - Der Signaturschlüssel wird über `GECKO_SHOPPING_LIST_JWT_SECRET` als Base64-kodierter Wert konfiguriert.
 - Registrierung und Anmeldung sind ohne Token zugänglich. Andere Anfragen erfordern Authentifizierung.
-- Ein fehlendes Token wird für geschützte Endpunkte abgewiesen (der aktuelle Controller-Test erwartet `403`). Ein ungültiges oder abgelaufenes Bearer-Token wird mit `401` abgewiesen.
+- Ein fehlendes Token wird für geschützte Endpunkte abgewiesen (der aktuelle Controller-Test erwartet `403`). Ein ungültiges oder abgelaufenes Bearer-Token wird mit `401` abgewiesen. Das Frontend muss beide Fälle als abgelehnten Zugriff behandeln, ohne aus `403` allein auf ein abgelaufenes Token zu schließen.
 - Die API-Endpunkte `/api/**` sind von der CSRF-Prüfung ausgenommen; HTTP-Sessions, Formularanmeldung und HTTP Basic werden nicht verwendet.
 - Für diese private Anwendung bleibt die Benutzerverwaltung vorerst im Backend: Es speichert Benutzerkonten, prüft Passwörter und stellt selbst JWTs aus. Ein externer Identity-Provider ist derzeit nicht vorgesehen.
 
@@ -101,25 +122,32 @@ Ungültige Eingaben ergeben `400`. Es gibt derzeit keine Endpunkte zum Abrufen e
 - Anfragen mit JSON sollten `Content-Type: application/json` setzen.
 - Für ungültige Request-Validierung ist der Status `400` getestet. Ein projektspezifisches, stabiles Fehlerobjekt für Validierungsfehler ist derzeit nicht festgelegt; das konkrete Fehlerformat sollte das Frontend daher nicht als stabilen Vertrag voraussetzen.
 - Benutzerdefinierte Fehler für doppelte E-Mail und falsche Zugangsdaten liefern Problem-Details. Fehlerantworten können je nach Sicherheits- oder Framework-Schicht ein anderes Format haben.
-- Stacktraces, Exception-Klassen und Meldungen zu internen Serverfehlern werden in Standard-Fehlerantworten nicht offengelegt.
+- Für Spring Boots Standard-Fehlerantworten sind Stacktraces, Exception-Klassen, Fehlermeldungen und Binding-Fehler deaktiviert. Eigene Exception-Handler müssen weiterhin selbst darauf achten, keine internen Details offenzulegen.
+- Ungültiges JSON beim Login wurde nach Freigabe des internen Fehler-Dispatches manuell mit `400 Bad Request` geprüft. Ein automatisierter Integrationstest dafür wurde vorgeschlagen; seine Fertigstellung ist noch nicht bestätigt.
 
 ## Bekannte Lücken und offene Abstimmungen
 
 Diese Punkte sind **keine bereits umgesetzten Anforderungen** und sollten vor entsprechender Frontend-Integration geklärt werden:
 
 - **Listen-Zugriff pro Benutzer:** JWTs identifizieren einen Benutzer, aber Einkaufslisten besitzen derzeit keine Benutzerzuordnung. `GET /api/shopping-lists` liefert alle gespeicherten Listen und `POST` speichert ohne Eigentümer. Falls Listen privat sein sollen, müssen Datenmodell und Zugriffskontrolle ergänzt werden.
-- **Einträge in Einkaufslisten:** Es gibt noch kein Modell und keine API für Produkte/Positionen (z. B. Menge, erledigt/unerledigt), Reihenfolge oder gemeinsame Bearbeitung.
-- **CORS:** Eine CORS-Konfiguration ist nicht vorhanden. Für ein Browser-Frontend auf einem anderen Origin muss der erlaubte Origin und ggf. die Header-/Methodenfreigabe festgelegt werden.
+- **Einträge und Änderungen:** Es gibt noch kein Modell und keine API für Produkte/Positionen (z. B. Menge, erledigt/unerledigt), Reihenfolge oder Änderungen und Löschungen.
+- **Offline-Synchronisation:** Das aktuelle API-Modell erzeugt Listen-IDs auf dem Server. Client-IDs oder eine Zuordnung lokaler und serverseitiger IDs, Erkennung von Änderungen, Konflikte, Löschungen sowie wiederholbare Übertragungen sind für den späteren Abgleich noch festzulegen.
+- **CORS:** Eine CORS-Konfiguration ist nicht vorhanden. Für den nativen Android-Client ist Browser-CORS nicht erforderlich; bei einem späteren Browser-Frontend auf einem anderen Origin wäre sie abzustimmen.
 - **WebSocket/Echtzeit:** Eine WebSocket-Abhängigkeit ist vorhanden, aber es gibt derzeit keine implementierte WebSocket-Konfiguration oder Endpunkte. Echtzeit-Synchronisierung ist daher kein verfügbarer Vertrag.
-- **Weitere Authentifizierungsabläufe:** Registrierung gibt kein Token zurück; das Frontend muss anschließend `POST /api/auth/login` aufrufen. Refresh-Token, Logout/Token-Widerruf und Benutzerprofil-Endpunkte sind nicht implementiert. Die Selbstverwaltung ist die aktuelle Entscheidung; bei geänderten Anforderungen kann eine Migration zu einem Identity-Provider neu bewertet werden.
+- **Weitere Authentifizierungsabläufe:** Registrierung gibt kein Token zurück; das Frontend muss anschließend `POST /api/auth/login` aufrufen. Refresh-Token, Logout/Token-Widerruf und Benutzerprofil-Endpunkte sind nicht implementiert. Eine Registrierungsoberfläche für Android ist noch nicht festgelegt. Das Verhalten bei abgelaufenem Token und offline beim App-Start ist noch abzustimmen.
 - **Weitere API-Verträge:** Pagination, Sortierung, eindeutige Namen für Listen, Versionierung, Rate-Limits und ein einheitliches Fehlerformat sind nicht festgelegt.
 
 ## Frontend-Integrationscheckliste
 
 - [ ] Registrierung mit `displayName`, `email`, `password`; anschließend separat anmelden.
-- [ ] Nach erfolgreicher Anmeldung `accessToken` speichern und als Bearer-Token mitsenden.
+- [ ] Nach erfolgreicher Anmeldung `accessToken` als Bearer-Token mitsenden; dauerhafte Speicherung ist noch nicht entschieden.
 - [ ] `401` und `403` als nicht autorisierten Zugriff behandeln; Token-Lebensdauer von einer Stunde berücksichtigen.
 - [ ] Beim Erstellen einer Liste `name` senden und Antwortfelder `id`, `name`, `createdAt` verwenden.
 - [ ] Vor Implementierung privater Listen klären und sicherstellen, dass Listen serverseitig Benutzern zugeordnet und gefiltert werden.
-- [ ] Für Browser-Clients die CORS-Freigabe abstimmen.
+- [ ] Vor der Offline-Synchronisation Identitäten, Änderungen, Konflikte und Löschungen gemeinsam festlegen.
+- [ ] Für einen späteren Browser-Client die CORS-Freigabe abstimmen.
 - [ ] Gemeinsame Definition für Validierungs- und sonstige Fehlerantworten abstimmen, falls das Frontend Fehlerdetails anzeigen muss.
+
+## Aktueller nächster Schritt
+
+Die Android-Anmeldung gegen das Backend wurde laut Frontend-Dokument bereits erfolgreich ausprobiert. Als Nächstes sollen die vollständigen Einkaufslistendaten (`id`, `name`, `createdAt`) abgerufen und angezeigt werden. Listen sind dabei vorerst gemeinsam sichtbar; Offline-Funktionen und Synchronisation folgen später.
