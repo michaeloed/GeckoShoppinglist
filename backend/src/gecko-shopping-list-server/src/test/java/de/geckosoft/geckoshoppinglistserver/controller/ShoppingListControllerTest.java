@@ -1,6 +1,7 @@
 package de.geckosoft.geckoshoppinglistserver.controller;
 
 import de.geckosoft.geckoshoppinglistserver.entity.ShoppingList;
+import de.geckosoft.geckoshoppinglistserver.exception.ShoppingListAlreadyExistsException;
 import de.geckosoft.geckoshoppinglistserver.security.JwtService;
 import de.geckosoft.geckoshoppinglistserver.security.SecurityConfig;
 import de.geckosoft.geckoshoppinglistserver.service.ShoppingListService;
@@ -76,7 +77,7 @@ class ShoppingListControllerTest {
                 """;
 
         ShoppingList createdList = new ShoppingList(UUID.fromString("00000000-0000-0000-0000-000000000002"), "New List", FIXED_INSTANT);
-        when(shoppingListService.create("New List")).thenReturn(createdList);
+        when(shoppingListService.create(null, "New List")).thenReturn(createdList);
 
         mockMvc.perform(post("/api/shopping-lists")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -87,7 +88,7 @@ class ShoppingListControllerTest {
                 .andExpect(jsonPath("$.name").value("New List"))
                 .andExpect(jsonPath("$.createdAt").value(FIXED_INSTANT.toString()));
 
-        verify(shoppingListService).create("New List");
+        verify(shoppingListService).create(null, "New List");
     }
 
     @Test
@@ -132,5 +133,52 @@ class ShoppingListControllerTest {
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(shoppingListService);
+    }
+
+    @Test
+    @WithMockUser
+    void existingListIdWithDifferentNameReturnsConflict() throws Exception {
+        UUID id = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+        when(shoppingListService.create(id, "Andere Liste"))
+                .thenThrow(new ShoppingListAlreadyExistsException("Testkonflikt"));
+
+        mockMvc.perform(post("/api/shopping-lists")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                                "id": "00000000-0000-0000-0000-000000000001",
+                                "name": "Andere Liste"
+                            }
+                            """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail")
+                        .value("Shopping list ID already exists with a different name."));
+
+        verify(shoppingListService).create(id, "Andere Liste");
+    }
+
+    @Test
+    @WithMockUser
+    void createShoppingListPassesClientIdToService() throws Exception {
+        UUID id = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        ShoppingList created = new ShoppingList(id, "Wocheneinkauf", FIXED_INSTANT);
+
+        when(shoppingListService.create(id, "Wocheneinkauf"))
+                .thenReturn(created);
+
+        mockMvc.perform(post("/api/shopping-lists")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                                "id": "00000000-0000-0000-0000-000000000001",
+                                "name": "Wocheneinkauf"
+                            }
+                            """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.name").value("Wocheneinkauf"));
+
+        verify(shoppingListService).create(id, "Wocheneinkauf");
     }
 }

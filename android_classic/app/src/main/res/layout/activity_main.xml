@@ -8,12 +8,13 @@
 
     <LinearLayout
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
         android:orientation="vertical"
         android:padding="24dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent">
 
         <EditText
             android:id="@+id/emailInput"
@@ -37,12 +38,39 @@
             android:layout_height="wrap_content"
             android:text="@string/login_button" />
 
+        <Button
+            android:id="@+id/offlineButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/offline_continue"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/loginStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:accessibilityLiveRegion="polite" />
+
+        <TextView
+            android:id="@+id/shoppingListsStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:accessibilityLiveRegion="polite" />
+
+        <Button
+            android:id="@+id/createListButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/create_list"
+            android:visibility="gone" />
+
+        <ListView
+            android:id="@+id/shoppingListsView"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
 
     </LinearLayout>
 

@@ -10,13 +10,15 @@ Dieses Dokument ist die gemeinsame Grundlage für Backend und Android-Frontend. 
 - Der erste Wurf soll einfach und funktional sein. Grundlegender Schutz von Zugangsdaten und Daten ist wichtig, aber aufwendige Absicherung gegen jede Eventualität hat keine Priorität.
 - Zuerst soll die Android-App einen vorhandenen Benutzer anmelden und die Einkaufslisten vom Backend anzeigen. Danach folgen weitere Einkaufslistenfunktionen sowie Offline-Nutzung und Synchronisation.
 - Aktuell sind alle Listen für jeden angemeldeten Benutzer sichtbar. Für den ersten Familien-Prototyp ist dies zunächst akzeptiert; eine Benutzer- oder Familienzuordnung und deren Regeln sind noch zu klären.
-- Der Entwickler möchte selbst programmieren und lernen: kleine, konkrete Schritte, vollständige Testvorgaben und anschließende gemeinsame Prüfung statt umfangreicher fertiger Implementierungen.
+- Das Backend implementiert der Entwickler selbst mit Unterstützung. Die Android-App und ihre Tests werden vom Assistenten implementiert; benötigte Backend-Schnittstellen werden vorab abgestimmt. Änderungen werden nicht automatisch committet.
 
 ## Weitere funktionale Anforderungen
 
 Die folgenden Anforderungen stammen aus der Frontend-Abstimmung und sind noch nicht durch die aktuelle Backend-API abgedeckt:
 
 - Einkaufslisten sollen Einträge enthalten und von mehreren Geräten aus nutzbar und bearbeitbar sein. Einzelheiten zu Feldern und Bedienung der Einträge sind noch offen.
+- Bereits eingegebene Artikel sollen als wiederverwendbare Artikelvorschläge für jeden Benutzer verfügbar sein, damit sie nicht immer erneut eingegeben werden müssen. Hierfür werden ein gemeinsamer Artikelbestand und passende Backend-Schnittstellen benötigt; diese sind noch nicht implementiert.
+- Im Einkaufsmodus bleiben abgehakte Einträge erhalten und werden nach unten sortiert. Konflikte zwischen Offline-Änderungen sollen Benutzern zur Entscheidung angezeigt werden, nicht automatisch mit einem Gewinner aufgelöst werden.
 - Die Android-App soll Listen und Einträge lokal speichern und offline bearbeitbar halten. Lokale Änderungen dürfen bei Verbindungsproblemen nicht verloren gehen und sollen später mit dem Server abgeglichen werden.
 - Der Server stellt den letztlich gemeinsamen Datenstand bereit. Ein Live-Abgleich ist nicht erforderlich; Änderungen dürfen verzögert auf anderen Geräten erscheinen. Bei Verbindung ist ein regelmäßiger Abgleich mehrmals pro Minute gewünscht, wobei die tatsächliche Ausführung insbesondere im Android-Hintergrund eingeschränkt sein kann.
 - Das konkrete Abgleichverfahren, Konfliktregeln und die Behandlung von Löschungen und wiederholten Anfragen sind noch nicht festgelegt. Dafür sind zusätzliche Backend-Schnittstellen erforderlich.
@@ -131,11 +133,48 @@ Diese Punkte sind **keine bereits umgesetzten Anforderungen** und sollten vor en
 
 - **Listen-Zugriff pro Benutzer:** JWTs identifizieren einen Benutzer, aber Einkaufslisten besitzen derzeit keine Benutzerzuordnung. `GET /api/shopping-lists` liefert alle gespeicherten Listen und `POST` speichert ohne Eigentümer. Falls Listen privat sein sollen, müssen Datenmodell und Zugriffskontrolle ergänzt werden.
 - **Einträge und Änderungen:** Es gibt noch kein Modell und keine API für Produkte/Positionen (z. B. Menge, erledigt/unerledigt), Reihenfolge oder Änderungen und Löschungen.
+- **Gemeinsamer Artikelbestand:** Datenmodell und API für benutzerübergreifend verfügbare Artikelvorschläge sind noch festzulegen. Offen sind insbesondere Erfassung und Pflege, Erkennung doppelter Artikel, Berechtigungen sowie lokales Vorhalten und Abgleich für die Offline-Nutzung.
 - **Offline-Synchronisation:** Das aktuelle API-Modell erzeugt Listen-IDs auf dem Server. Client-IDs oder eine Zuordnung lokaler und serverseitiger IDs, Erkennung von Änderungen, Konflikte, Löschungen sowie wiederholbare Übertragungen sind für den späteren Abgleich noch festzulegen.
 - **CORS:** Eine CORS-Konfiguration ist nicht vorhanden. Für den nativen Android-Client ist Browser-CORS nicht erforderlich; bei einem späteren Browser-Frontend auf einem anderen Origin wäre sie abzustimmen.
 - **WebSocket/Echtzeit:** Eine WebSocket-Abhängigkeit ist vorhanden, aber es gibt derzeit keine implementierte WebSocket-Konfiguration oder Endpunkte. Echtzeit-Synchronisierung ist daher kein verfügbarer Vertrag.
 - **Weitere Authentifizierungsabläufe:** Registrierung gibt kein Token zurück; das Frontend muss anschließend `POST /api/auth/login` aufrufen. Refresh-Token, Logout/Token-Widerruf und Benutzerprofil-Endpunkte sind nicht implementiert. Eine Registrierungsoberfläche für Android ist noch nicht festgelegt. Das Verhalten bei abgelaufenem Token und offline beim App-Start ist noch abzustimmen.
 - **Weitere API-Verträge:** Pagination, Sortierung, eindeutige Namen für Listen, Versionierung, Rate-Limits und ein einheitliches Fehlerformat sind nicht festgelegt.
+
+## Benötigte Erweiterungen für Offline und Einkaufsmodus
+
+Die folgenden Punkte sind Anforderungen bzw. Vorschläge, **keine vorhandenen
+Endpunkte und noch kein implementierter Android-Sync**. Der genaue Vertrag muss
+vor der Backend-Implementierung mit dem Android-Client abgestimmt werden.
+
+- **Listen:** Offline angelegte Listen brauchen eine vom Client dauerhaft
+  erzeugte UUID. Der bestehende POST erzeugt seine eigene ID; für zuverlässige
+  Wiederholungen braucht es entweder clientseitige IDs oder eine persistente,
+  idempotente Zuordnung von lokaler zu serverseitiger ID.
+- **Gemeinsame Artikel:** Artikel mit stabiler ID und Name speichern, lesen und
+  benutzerübergreifend bereitstellen. Erfassung, Änderung und Zusammenführung
+  gleicher Namen einschließlich konkurrierender Offline-Anlagen sind zu
+  definieren. Die App hält ihre Artikel zurzeit nur lokal.
+- **Listeneinträge:** Stabile Eintrags-ID, Listen-ID, Artikel-ID und Status
+  abgehakt/offen lesen und ändern. Einträge bleiben nach dem Abhaken erhalten;
+  ein neuer Einkauf kann den Status zurücksetzen. Ob weitere Felder wie Menge
+  und Einheit benötigt werden, ist noch offen.
+- **Änderungsaustausch:** Auch nach Netzwerkunterbrechung müssen wiederholte
+  Schreibversuche sicher sein: persistente Änderungs-ID bzw. Idempotenzschlüssel,
+  atomare Verarbeitung und eine eindeutige Bestätigung pro Änderung. Abrufbare
+  Änderungen benötigen einen dauerhaften Cursor oder ein anderes Verfahren,
+  mit dem auch Löschungen zuverlässig übertragen werden.
+- **Konflikte:** Datensätze benötigen eine Serverrevision. Schreibvorgänge
+  müssen die Basisrevision mitliefern; bei Abweichung darf der Server die lokale
+  Änderung nicht still überschreiben, sondern muss einen Konflikt mit aktuellem
+  Serverstand und Revision zurückgeben. Eine spätere, erneute Entscheidung des
+  Benutzers muss auf die aktuelle Revision geprüft werden.
+- **Authentifizierung:** Bestehenden JWT-Schutz auch für neue Schnittstellen
+  verwenden. Offline-Änderungen bleiben bei fehlendem oder abgelaufenem Token
+  erhalten und warten auf erneute Anmeldung; Token-Erneuerung ist noch offen.
+- **Einkaufsmodus:** Änderungen anderer Geräte müssen während eines geöffneten
+  Einkaufsbildschirms wiederholt abgerufen werden können. Ein Push-/WebSocket-
+  Verfahren ist nicht erforderlich; im Hintergrund sind Android-Intervalle
+  nicht garantiert.
 
 ## Frontend-Integrationscheckliste
 
@@ -145,9 +184,14 @@ Diese Punkte sind **keine bereits umgesetzten Anforderungen** und sollten vor en
 - [ ] Beim Erstellen einer Liste `name` senden und Antwortfelder `id`, `name`, `createdAt` verwenden.
 - [ ] Vor Implementierung privater Listen klären und sicherstellen, dass Listen serverseitig Benutzern zugeordnet und gefiltert werden.
 - [ ] Vor der Offline-Synchronisation Identitäten, Änderungen, Konflikte und Löschungen gemeinsam festlegen.
+- [ ] Artikelvorschläge für alle Benutzer und deren Erfassung, Pflege und Offline-Abgleich gemeinsam spezifizieren.
 - [ ] Für einen späteren Browser-Client die CORS-Freigabe abstimmen.
 - [ ] Gemeinsame Definition für Validierungs- und sonstige Fehlerantworten abstimmen, falls das Frontend Fehlerdetails anzeigen muss.
 
 ## Aktueller nächster Schritt
 
-Die Android-Anmeldung gegen das Backend wurde laut Frontend-Dokument bereits erfolgreich ausprobiert. Als Nächstes sollen die vollständigen Einkaufslistendaten (`id`, `name`, `createdAt`) abgerufen und angezeigt werden. Listen sind dabei vorerst gemeinsam sichtbar; Offline-Funktionen und Synchronisation folgen später.
+Die Android-App unterstützt lokale Listen und Artikel einschließlich Einkaufsmodus
+und Offline-Fortsetzung nach einer früheren Anmeldung. Neue lokale Daten werden
+noch nicht synchronisiert. Die konkreten Verträge für Einträge, gemeinsamen
+Artikelbestand, revisionierte Änderungen und Konfliktauflösung sind als Nächstes
+zwischen Android und Backend abzustimmen.

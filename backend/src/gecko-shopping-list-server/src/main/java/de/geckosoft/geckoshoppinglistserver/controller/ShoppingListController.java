@@ -20,7 +20,7 @@ public class ShoppingListController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ShoppingListResponse createShoppingList(@Valid @RequestBody CreateShoppingListRequest request) {
-        return toResponse(shoppingListService.create(request.name()));
+        return toResponse(shoppingListService.create(request.id(), request.name()));
     }
 
     @GetMapping

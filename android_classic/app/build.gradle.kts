@@ -46,4 +46,6 @@ dependencies {
     androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.ext.junit)
     androidTestImplementation(libs.uiautomator)
+    implementation(libs.room.runtime)
+    annotationProcessor(libs.room.compiler)
 }

@@ -1,17 +1,18 @@
 package de.geckosoft.geckoshoppinglist;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.Gson;
+import com.google.gson.JsonSyntaxException;
 
 import java.io.IOException;
 
+import de.geckosoft.geckoshoppinglist.dto.LoginRequest;
+import de.geckosoft.geckoshoppinglist.dto.LoginResponse;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
 
 public class LoginClient {
     private final String baseUrl;
@@ -25,10 +26,9 @@ public class LoginClient {
     }
 
     public String login(String email, String password) throws IOException {
-        JsonObject loginData = new JsonObject();
-        loginData.addProperty("email", email);
-        loginData.addProperty("password", password);
-        String json = loginData.toString();
+        LoginRequest loginRequest = new LoginRequest(email, password);
+        Gson gson = new Gson();
+        String json = gson.toJson(loginRequest);
 
         RequestBody requestBody = RequestBody.create(json, MediaType.get("application/json; charset=utf-8"));
         Request request = new Request.Builder()
@@ -40,19 +40,29 @@ public class LoginClient {
             if (!response.isSuccessful()) {
                 throw new IOException("Login fehlgeschlagen: HTTP " + response.code());
             }
+
             String responseString = response.body().string();
             try {
                 var element = JsonParser.parseString(responseString);
+
                 if (!element.isJsonObject()) {
-                    throw new IOException("Login fehlgeschlagen: Ungültige JSON-Antwort");
+                    throw new IOException("Login fehlgeschlagen: Antwort ist kein JSON-Objekt");
                 }
-                JsonObject result = element.getAsJsonObject();
-                var token = result.get("accessToken");
-                if (token == null || !token.isJsonPrimitive() || !token.getAsJsonPrimitive().isString() || token.getAsString().trim().isEmpty()){
-                    throw new IOException("Login fehlgeschlagen: Ungültiger oder leerer Token in der JSON-Antwort");
+
+                var tokenElement = element.getAsJsonObject().get("accessToken");
+                if (tokenElement == null
+                        || !tokenElement.isJsonPrimitive()
+                        || !tokenElement.getAsJsonPrimitive().isString()) {
+                    throw new IOException("Login fehlgeschlagen: Token fehlt oder ist ungültig");
                 }
-                return token.getAsString();
-            } catch (JsonParseException e) {
+                LoginResponse loginResponse = gson.fromJson(element, LoginResponse.class);
+                String token = loginResponse.getAccessToken();
+
+                if (token == null || token.trim().isEmpty()) {
+                    throw new IOException("Login fehlgeschlagen: Token ist leer");
+                }
+                return token;
+            } catch (JsonSyntaxException e) {
                 throw new IOException("Login fehlgeschlagen: Fehler beim Parsen der JSON-Antwort", e);
             }
         }

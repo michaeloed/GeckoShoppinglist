@@ -9,4 +9,26 @@
     <string name="login_error">Anmeldung fehlgeschlagen. Bitte Zugangsdaten und Verbindung prüfen.</string>
     <string name="local_network_granted">Zugriff erlaubt. Bitte erneut anmelden.</string>
     <string name="local_network_denied">Kein Zugriff auf das lokale Netzwerk. Bitte die Berechtigung in den App-Einstellungen erlauben.</string>
+    <string name="shopping_lists_loading">Einkaufslisten werden geladen …</string>
+    <string name="shopping_lists_empty">Noch keine Einkaufslisten vorhanden.</string>
+    <string name="shopping_lists_loaded">Einkaufslisten:</string>
+    <string name="shopping_lists_error">Einkaufslisten konnten nicht geladen werden.</string>
+    <string name="shopping_lists_cached">Lokal gespeicherte Listen (möglicherweise nicht aktuell):</string>
+    <string name="shopping_lists_storage_error">Einkaufslisten konnten nicht lokal gespeichert oder gelesen werden.</string>
+    <string name="offline_continue">Offline fortfahren</string>
+    <string name="offline_session">Offline als %1$s. Synchronisation ist noch nicht verfügbar.</string>
+    <string name="pending_list_name">%1$s (noch nicht synchronisiert)</string>
+    <string name="create_list">Neue Einkaufsliste</string>
+    <string name="list_name">Name der Einkaufsliste</string>
+    <string name="list_name_invalid">Bitte einen Namen mit höchstens 100 Zeichen eingeben.</string>
+    <string name="create">Anlegen</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="empty_name">Bitte einen Namen eingeben.</string>
+    <string name="shopping_title">Einkaufsmodus</string>
+    <string name="article_name">Artikel hinzufügen oder auswählen</string>
+    <string name="add_article">Artikel hinzufügen</string>
+    <string name="reset_checked">Alle Artikel wieder öffnen</string>
+    <string name="article_exists">Dieser Artikel ist bereits auf der Liste.</string>
+    <string name="items_pending">Nur lokal gespeichert. Synchronisation ist noch nicht verfügbar.</string>
+    <string name="item_storage_error">Daten konnten nicht gespeichert oder gelesen werden.</string>
 </resources>

@@ -18,7 +18,6 @@ import java.util.UUID;
 public class ShoppingList {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @NotBlank

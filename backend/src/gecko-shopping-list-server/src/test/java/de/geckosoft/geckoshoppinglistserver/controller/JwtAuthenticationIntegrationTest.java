@@ -76,7 +76,7 @@ public class JwtAuthenticationIntegrationTest {
         ShoppingList created = new ShoppingList(
                 UUID.randomUUID(), "Wocheneinkauf", Instant.now());
 
-        when(shoppingListService.create("Wocheneinkauf")).thenReturn(created);
+        when(shoppingListService.create(null, "Wocheneinkauf")).thenReturn(created);
 
         mockMvc.perform(post("/api/shopping-lists")
                         .header("Authorization", "Bearer " + token)
@@ -87,7 +87,7 @@ public class JwtAuthenticationIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.name").value("Wocheneinkauf"));
 
-        verify(shoppingListService).create("Wocheneinkauf");
+        verify(shoppingListService).create(null, "Wocheneinkauf");
     }
 
 }

@@ -17,4 +17,9 @@ public class ApiExceptionHandler {
     public ProblemDetail handleInvalidCredentials(InvalidCredentialsException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
+
+    @ExceptionHandler(ShoppingListAlreadyExistsException.class)
+    public ProblemDetail handleShoppingListAlreadyExists(ShoppingListAlreadyExistsException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Shopping list ID already exists with a different name.");
+    }
 }

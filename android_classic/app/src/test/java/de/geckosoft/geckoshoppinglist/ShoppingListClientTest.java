@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import de.geckosoft.geckoshoppinglist.dto.ShoppingListResponse;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -36,20 +37,29 @@ public class ShoppingListClientTest {
     }
 
     @Test
-    public void sendsBearerTokenAndReturnsListNames() throws Exception {
+    public void sendsBearerTokenAndReturnsShoppingLists() throws Exception {
         server.enqueue(new MockResponse()
                 .setResponseCode(200)
                 .setHeader("Content-Type", "application/json")
                 .setBody("["
-                        + "{\"id\":\"1\",\"name\":\"Supermarkt\","
+                        + "{\"id\":\"00000000-0000-0000-0000-000000000001\","
+                        + "\"name\":\"Supermarkt\","
                         + "\"createdAt\":\"2026-01-01T10:00:00Z\"},"
-                        + "{\"id\":\"2\",\"name\":\"Drogerie\","
+                        + "{\"id\":\"00000000-0000-0000-0000-000000000002\","
+                        + "\"name\":\"Drogerie\","
                         + "\"createdAt\":\"2026-01-02T10:00:00Z\"}"
                         + "]"));
 
-        List<String> names = client.getListNames("test-token");
+        List<ShoppingListResponse> lists = client.getListNames("test-token");
 
-        assertEquals(Arrays.asList("Supermarkt", "Drogerie"), names);
+        assertEquals(2, lists.size());
+        assertEquals("00000000-0000-0000-0000-000000000001", lists.get(0).getId());
+        assertEquals("Supermarkt", lists.get(0).getName());
+        assertEquals("2026-01-01T10:00:00Z", lists.get(0).getCreatedAt());
+
+        assertEquals("00000000-0000-0000-0000-000000000002", lists.get(1).getId());
+        assertEquals("Drogerie", lists.get(1).getName());
+        assertEquals("2026-01-02T10:00:00Z", lists.get(1).getCreatedAt());
 
         RecordedRequest request = server.takeRequest(1, TimeUnit.SECONDS);
         assertNotNull(request);
@@ -95,5 +105,29 @@ public class ShoppingListClientTest {
 
         assertThrows(IOException.class,
                 () -> client.getListNames("test-token"));
+    }
+
+    @Test
+    public void rejectsInvalidListEntries() {
+        String[] invalidResponses = {
+                "[null]",
+                "[123]",
+                "[{}]",
+                "[{\"id\":123,\"name\":\"Liste\","
+                        + "\"createdAt\":\"2026-01-01T10:00:00Z\"}]",
+                "[{\"id\":\"1\",\"name\":\" \","
+                        + "\"createdAt\":\"2026-01-01T10:00:00Z\"}]",
+                "[{\"id\":\"1\",\"name\":\"Liste\",\"createdAt\":null}]"
+        };
+
+        for (String response : invalidResponses) {
+            server.enqueue(new MockResponse()
+                    .setResponseCode(200)
+                    .setBody(response));
+
+            assertThrows("Antwort muss abgelehnt werden: " + response,
+                    IOException.class,
+                    () -> client.getListNames("test-token"));
+        }
     }
 }

@@ -61,6 +61,30 @@ public class LoginClientTest {
     }
 
     @Test
+    public void loginRejectsInvalidTokenResponses() {
+        String[] invalidResponses = {
+                "",
+                "null",
+                "[]",
+                "{\"accessToken\":null}",
+                "{\"accessToken\":\"\"}",
+                "{\"accessToken\":\"   \"}",
+                "{\"accessToken\":123}",
+                "{\"accessToken\":true}"
+        };
+
+        for (String response : invalidResponses) {
+            server.enqueue(new MockResponse()
+                    .setResponseCode(200)
+                    .setBody(response));
+
+            assertThrows("Antwort muss abgelehnt werden: " + response,
+                    IOException.class,
+                    () -> client.login("mike@example.com", "password"));
+        }
+    }
+
+    @Test
     public void loginRejectsInvalidCredentials() {
         server.enqueue(new MockResponse().setResponseCode(401));
 

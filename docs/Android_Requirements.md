@@ -9,9 +9,10 @@ aus einer Anforderung folgt nicht, dass sie bereits implementiert ist.
 ## 1. Ziel und Arbeitsweise
 
 - Familien-Einkaufslisten-App mit Android-Client und gemeinsamem Backend.
-- Der Entwickler möchte selbst programmieren und dabei lernen: kleine, konkrete
-  Schritte und vollständig bereitgestellte Tests statt umfangreicher fertiger
-  Implementierungen.
+- Android-App und automatisierte Tests werden im Projekt implementiert; das
+  Backend implementiert der Entwickler weiterhin selbst mit Unterstützung.
+  Für benötigte Backend-Erweiterungen werden Verträge und offene Entscheidungen
+  frühzeitig abgestimmt. Änderungen werden nicht automatisch committet.
 - Pragmatisch vorgehen; zuerst Login und Listenanzeige mit dem Backend verbinden.
 - Spätere Anforderungen bereits bei Architektur und Schnittstellen beachten,
   ohne den ersten Schritt unnötig zu vergrößern.
@@ -43,6 +44,12 @@ aus einer Anforderung folgt nicht, dass sie bereits implementiert ist.
 
 - Einkaufslisten und ihre Einträge sollen auf dem Android-Gerät lokal gespeichert,
   offline nutzbar und bearbeitbar sein.
+- Nach einem vollständigen App-Neustart soll der zuletzt angemeldete Benutzer
+  auch ohne Verbindung mit den lokal gespeicherten Daten weiterarbeiten können.
+- Bisher eingegebene Artikel sollen als wiederverwendbare Vorschläge verfügbar
+  sein, damit sie nicht jedes Mal erneut eingegeben werden müssen. Diese
+  Artikelvorschläge sollen für jeden Benutzer verfügbar sein; Details zu Pflege,
+  Berechtigungen und Offline-Abgleich sind noch offen.
 - Lokale Änderungen sollen auch ohne Verbindung erhalten bleiben und bei
   verfügbarer Verbindung mit dem Server abgeglichen werden.
 - **Kein Live-Sync erforderlich:** Änderungen dürfen verzögert auf anderen Geräten
@@ -55,6 +62,9 @@ aus einer Anforderung folgt nicht, dass sie bereits implementiert ist.
   Mindestintervall von 15 Minuten und können weiter verzögert werden. Häufigerer
   Abgleich bei geöffneter App und zusätzliche einmalige Arbeit nach Änderungen
   oder wiederhergestellter Verbindung sind mögliche Ansätze, keine Garantie.
+- Im Einkaufsmodus werden abgehakte Einträge ans Ende verschoben und bleiben für
+  einen späteren Einkauf erhalten. Widersprüchliche Offline-Änderungen sollen
+  angezeigt und durch den Benutzer aufgelöst werden.
 
 ## 4. Architektur und Daten
 
@@ -62,8 +72,9 @@ aus einer Anforderung folgt nicht, dass sie bereits implementiert ist.
 - **Lokale Entities** beschreiben die auf dem Gerät gespeicherten Daten,
   einschließlich künftig benötigter Synchronisationsinformationen. DTOs und
   Entities bleiben getrennt; die Umwandlung zwischen ihnen ist vorzusehen.
-- Für lokale Persistenz ist Room über SQLite ein besprochener Kandidat; die
-  konkrete Implementierung ist noch offen.
+- Für lokale Persistenz wird Room über SQLite verwendet. Die aktuelle
+  Offline-Fortsetzung vertraut auf den Geräteschutz und speichert keinen
+  Passwortnachweis; eine zusätzliche lokale Zugriffssperre ist nicht implementiert.
 - Für die erste Listenanzeige vollständige Antwortdaten berücksichtigen,
   insbesondere die ID, statt ausschließlich Listennamen zu übernehmen.
 - Synchronisation soll Netzwerkfehler und unterbrochene Verbindungen berücksichtigen,
@@ -110,8 +121,10 @@ Autorisierung sind noch zu klären.
   lokaler Netzwerkzugriff `ACCESS_LOCAL_NETWORK` als Laufzeitberechtigung.
   Ablehnung und späterer Entzug müssen behandelbar sein. Ältere unterstützte
   Android-Versionen sollen weiterhin funktionieren.
-- Der Prototyp hält das JWT zunächst nur im Speicher der Activity. Dauerhafte
-  Anmeldung und sichere Token-Speicherung sind noch nicht entschieden.
+- Der Prototyp hält das JWT nur im Speicher der Activity. Offline kann nach
+  einem früheren erfolgreichen Login mit der lokal gespeicherten E-Mail-Adresse
+  fortgefahren werden, ohne das Passwort offline zu prüfen. Nach Neustart ist
+  für Serverzugriffe erneut eine Online-Anmeldung notwendig.
 
 ## 7. Offene Punkte für Android und Backend
 
@@ -123,8 +136,8 @@ Autorisierung sind noch zu klären.
 - **Änderungsschnittstellen:** Welche APIs werden für Bearbeitung, Einträge und
   Löschungen benötigt? Das derzeit betrachtete Backend stellt für Listen GET
   und POST bereit.
-- **Konflikte:** Was geschieht bei parallelen Änderungen auf mehreren Geräten,
-  insbesondere bei Bearbeitung und Löschung desselben Datensatzes?
+- **Konflikte:** Die Benutzer sollen Konflikte entscheiden; Darstellung und
+  konkretes Auflösungsprotokoll, insbesondere bei Löschung, sind noch festzulegen.
 - **Abgleichprotokoll:** Wie werden ausstehende Änderungen, Wiederholungen,
   doppelte Anfragen, Versionen und Löschungen erkannt und zuverlässig verarbeitet?
 - **Initialer und erneuter Abgleich:** Wie werden Serveränderungen erkannt, und
@@ -141,6 +154,19 @@ Autorisierung sind noch zu klären.
   Backend wurde erfolgreich ausprobiert.
 - Die Abfrage der lokalen Netzwerkberechtigung wurde ergänzt; Anmeldung und
   Berechtigungstest wurden vom Entwickler als funktionierend bestätigt.
-- Ein Listen-Client mit DTO und Listenanzeige ist der nächste geplante Schritt.
-- Lokale Datenbank, Offline-Bearbeitung und Synchronisation sind Zukunftsarbeit,
-  noch keine als fertig bestätigten Funktionen.
+- Der Listen-Client lädt DTOs und zeigt Listen nach dem Login an. Erfolgreich
+  geladene Listen werden lokal mit Room gespeichert. Schlägt nach erfolgreichem
+  Login der Listenabruf ohne HTTP-Antwort fehl, werden vorhandene gespeicherte
+  Listen mit einem Hinweis angezeigt; HTTP-Fehler werden nicht überdeckt.
+- Der Cache ist noch kein vollständiger Sync: Nicht mehr vom Server gelieferte
+  Listen werden lokal nicht gelöscht und können beim späteren Cache-Fallback
+  wieder erscheinen. Er ist derzeit für gemeinsam sichtbare Listen ausgelegt.
+- Offline-Fortsetzung nach einem früheren Login, lokale Anlage von Listen und
+  Artikeln, lokale Artikelvorschläge sowie Abhaken, Sortierung und Zurücksetzen
+  im Einkaufsmodus sind implementiert. Lokale Änderungen sind als ausstehend
+  markiert.
+- Automatische und manuelle Synchronisation, gemeinsamer Artikelbestand auf
+  mehreren Geräten sowie Konflikterkennung und Konfliktauflösung sind **noch
+  nicht implementiert**. Ausstehende lokale Änderungen werden noch nicht an
+  das Backend gesendet. Auch persistente Token und Online-Abgleich nach einem
+  App-Neustart fehlen.
