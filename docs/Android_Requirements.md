@@ -50,6 +50,8 @@ aus einer Anforderung folgt nicht, dass sie bereits implementiert ist.
   sein, damit sie nicht jedes Mal erneut eingegeben werden müssen. Diese
   Artikelvorschläge sollen für jeden Benutzer verfügbar sein; Details zu Pflege,
   Berechtigungen und Offline-Abgleich sind noch offen.
+- Artikel können angelegt, umbenannt und nach Bestätigung gelöscht werden.
+  Beim Löschen werden sie von allen Einkaufslisten entfernt.
 - Lokale Änderungen sollen auch ohne Verbindung erhalten bleiben und bei
   verfügbarer Verbindung mit dem Server abgeglichen werden.
 - **Kein Live-Sync erforderlich:** Änderungen dürfen verzögert auf anderen Geräten
@@ -68,6 +70,13 @@ aus einer Anforderung folgt nicht, dass sie bereits implementiert ist.
 
 ## 4. Architektur und Daten
 
+- **Local-first:** Abgesehen von der Online-Anmeldung liest und verändert die
+  Oberfläche ausschließlich lokale Daten. Ein zentraler Sync-Mechanismus
+  gleicht diese mit dem Server ab; Aktionen oder ein Button dürfen ihn
+  anstoßen, implementieren aber keinen eigenen Netzwerkabgleich.
+- Der Sync soll bei geöffneter App und nach Möglichkeit auch im Hintergrund
+  arbeiten. Android kann Hintergrundausführung verzögern; ausstehende
+  Änderungen müssen bis zur erfolgreichen Bestätigung erhalten bleiben.
 - **API-DTOs** beschreiben die Nachrichten zwischen Android und Backend.
 - **Lokale Entities** beschreiben die auf dem Gerät gespeicherten Daten,
   einschließlich künftig benötigter Synchronisationsinformationen. DTOs und
@@ -98,9 +107,9 @@ Backend laut bestehenden Tests mit HTTP 401.
 `id`, `name` und `createdAt` je Liste; `id` ist eine UUID, `createdAt` ein
 Zeitpunkt.
 
-`POST /api/shopping-lists` erwartet derzeit ein JSON-Objekt mit `name` und
-liefert bei Erfolg HTTP 201 sowie die erstellte Liste zurück. Das Backend erzeugt
-die UUID und `createdAt` beim Anlegen.
+`POST /api/shopping-lists` akzeptiert neben `name` eine optionale Client-UUID
+`id` und liefert bei Erfolg HTTP 201 sowie die erstellte Liste zurück. Ohne ID
+erzeugt das Backend die UUID; `createdAt` wird vom Backend vergeben.
 
 **Wichtig:** Die aktuelle Implementierung von `GET /api/shopping-lists` ruft
 `findAll()` auf. Der Endpunkt verlangt zwar Authentifizierung, filtert die Listen
@@ -165,8 +174,15 @@ Autorisierung sind noch zu klären.
   Artikeln, lokale Artikelvorschläge sowie Abhaken, Sortierung und Zurücksetzen
   im Einkaufsmodus sind implementiert. Lokale Änderungen sind als ausstehend
   markiert.
-- Automatische und manuelle Synchronisation, gemeinsamer Artikelbestand auf
-  mehreren Geräten sowie Konflikterkennung und Konfliktauflösung sind **noch
-  nicht implementiert**. Ausstehende lokale Änderungen werden noch nicht an
-  das Backend gesendet. Auch persistente Token und Online-Abgleich nach einem
-  App-Neustart fehlen.
+- Die Artikelverwaltung arbeitet lokal. Umbenennungen gelten für alle lokalen
+  Listen; bestätigte Löschungen markieren Artikel und betroffene Listeneinträge
+  dauerhaft als gelöscht und zur Synchronisation ausstehend.
+- Neue Einkaufslisten werden beim Login und beim manuellen Listenabgleich mit
+  Client-UUID übertragen und nach Bestätigung lokal als synchronisiert markiert.
+  Ein fehlgeschlagener Versuch bleibt vorgemerkt. Der anschließende Abruf
+  aktualisiert den lokalen Cache; serverseitig gelöschte Listen werden derzeit
+  nicht entfernt.
+- Regelmäßiger oder dauerhafter Hintergrundabgleich, Artikel- und Einträge-Sync,
+  gemeinsamer Artikelbestand auf mehreren Geräten sowie Konflikterkennung und
+  Konfliktauflösung sind **noch nicht implementiert**. Persistente Token und
+  Online-Abgleich nach einem App-Neustart fehlen ebenfalls.

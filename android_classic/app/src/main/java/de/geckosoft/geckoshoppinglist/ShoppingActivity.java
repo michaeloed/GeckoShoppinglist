@@ -50,7 +50,14 @@ public class ShoppingActivity extends AppCompatActivity {
         add.setOnClickListener(v -> addArticle());
         findViewById(R.id.resetCheckedButton).setOnClickListener(v ->
                 executeChange(() -> dao().resetChecked(listId), null));
-        refresh();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (itemContainer != null) {
+            refresh();
+        }
     }
 
     private ShoppingItemDao dao() {
@@ -59,7 +66,7 @@ public class ShoppingActivity extends AppCompatActivity {
 
     private void addArticle() {
         String name = articleInput.getText().toString().trim();
-        if (name.isEmpty()) {
+        if (name.isEmpty() || name.indexOf((char) 0) >= 0) {
             articleInput.setError(getString(R.string.empty_name));
             return;
         }

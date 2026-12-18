@@ -1,0 +1,1 @@
+create unique index if not exists ux_shopping_item_unique on shopping_items (list_id, article_id);

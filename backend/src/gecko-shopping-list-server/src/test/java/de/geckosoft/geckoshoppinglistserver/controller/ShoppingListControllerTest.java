@@ -70,25 +70,25 @@ class ShoppingListControllerTest {
     @Test
     @WithMockUser
     void testCreateShoppingList() throws Exception {
-        String requestBody = """
-                {
-                    "name": "New List"
-                }
-                """;
+        UUID id = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        ShoppingList createdList = new ShoppingList(id, "New List", FIXED_INSTANT);
 
-        ShoppingList createdList = new ShoppingList(UUID.fromString("00000000-0000-0000-0000-000000000002"), "New List", FIXED_INSTANT);
-        when(shoppingListService.create(null, "New List")).thenReturn(createdList);
+        when(shoppingListService.create(id, "New List")).thenReturn(createdList);
 
         mockMvc.perform(post("/api/shopping-lists")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody)
-                        .with(csrf()))
+                        .content("""
+                            {
+                                "id": "00000000-0000-0000-0000-000000000002",
+                                "name": "New List"
+                            }
+                            """))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value("00000000-0000-0000-0000-000000000002"))
+                .andExpect(jsonPath("$.id").value(id.toString()))
                 .andExpect(jsonPath("$.name").value("New List"))
                 .andExpect(jsonPath("$.createdAt").value(FIXED_INSTANT.toString()));
 
-        verify(shoppingListService).create(null, "New List");
+        verify(shoppingListService).create(id, "New List");
     }
 
     @Test
@@ -180,5 +180,18 @@ class ShoppingListControllerTest {
                 .andExpect(jsonPath("$.name").value("Wocheneinkauf"));
 
         verify(shoppingListService).create(id, "Wocheneinkauf");
+    }
+
+    @Test
+    @WithMockUser
+    void createWithoutIdReturnsBadRequest() throws Exception {
+        mockMvc.perform(post("/api/shopping-lists")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {"name": "Wocheneinkauf"}
+                            """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(shoppingListService);
     }
 }

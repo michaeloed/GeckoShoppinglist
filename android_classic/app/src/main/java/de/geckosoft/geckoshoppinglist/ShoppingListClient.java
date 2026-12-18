@@ -12,15 +12,20 @@ import java.lang.reflect.Type;
 import java.util.List;
 
 import de.geckosoft.geckoshoppinglist.dto.ShoppingListResponse;
+import de.geckosoft.geckoshoppinglist.dto.CreateShoppingListRequest;
+import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
+import okhttp3.RequestBody;
 import okhttp3.Response;
 
 public class ShoppingListClient {
 
     public static class HttpException extends IOException {
+        public final int statusCode;
         public HttpException(int statusCode) {
             super("Request failed with status code: " + statusCode);
+            this.statusCode = statusCode;
         }
     }
 
@@ -65,6 +70,38 @@ public class ShoppingListClient {
                return new Gson().fromJson(element, listType);
             } catch (JsonSyntaxException e) {
                 throw new IOException("Failed to parse JSON response: " + e.getMessage(), e);
+            }
+        }
+    }
+
+    public ShoppingListResponse createList(String token, String id, String name) throws IOException {
+        String json = new Gson().toJson(new CreateShoppingListRequest(id, name));
+        Request request = new Request.Builder()
+                .url(baseURL + SHOPPING_LIST_PATH)
+                .addHeader("Authorization", "Bearer " + token)
+                .post(RequestBody.create(json, MediaType.get("application/json; charset=utf-8")))
+                .build();
+        try (Response response = httpClient.newCall(request).execute()) {
+            if (!response.isSuccessful()) {
+                throw new HttpException(response.code());
+            }
+            try {
+                JsonElement element = JsonParser.parseString(response.body().string());
+                if (!element.isJsonObject()) {
+                    throw new IOException("Ungültige Antwort beim Anlegen der Einkaufsliste");
+                }
+                JsonObject list = element.getAsJsonObject();
+                if (!hasNonEmptyString(list, "id") || !hasNonEmptyString(list, "name")
+                        || !hasNonEmptyString(list, "createdAt")) {
+                    throw new IOException("Ungültige Felder beim Anlegen der Einkaufsliste");
+                }
+                ShoppingListResponse result = new Gson().fromJson(list, ShoppingListResponse.class);
+                if (!id.equals(result.getId()) || !name.equals(result.getName())) {
+                    throw new IOException("Serverantwort passt nicht zur angelegten Einkaufsliste");
+                }
+                return result;
+            } catch (JsonSyntaxException e) {
+                throw new IOException("Ungültiges JSON beim Anlegen der Einkaufsliste", e);
             }
         }
     }

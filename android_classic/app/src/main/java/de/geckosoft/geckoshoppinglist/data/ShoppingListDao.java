@@ -33,4 +33,11 @@ public interface ShoppingListDao {
 
     @Query("select * from shopping_lists order by name, id")
     List<ShoppingListEntity> getAll();
+
+    @Query("SELECT * FROM shopping_lists WHERE pendingSync = 1 ORDER BY name, id")
+    List<ShoppingListEntity> getPending();
+
+    @Query("UPDATE shopping_lists SET pendingSync = 0, createdAt = :createdAt "
+            + "WHERE id = :id AND name = :name AND pendingSync = 1")
+    int confirmCreated(String id, String name, String createdAt);
 }

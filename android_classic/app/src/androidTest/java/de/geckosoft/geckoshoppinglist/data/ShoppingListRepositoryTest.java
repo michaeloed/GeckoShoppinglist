@@ -130,4 +130,66 @@ public class ShoppingListRepositoryTest {
             context.deleteDatabase(databaseName);
         }
     }
+
+        @Test
+        public void sendsPendingListsAndOnlyConfirmsMatchingServerResponse() throws Exception {
+            dao.save(new ShoppingListEntity("id-1", "Einkauf", "local-time", true));
+            ShoppingListRepository repository = new ShoppingListRepository(dao, token -> Collections.emptyList());
+            ShoppingListRepository.Result result = repository.syncNewLists("token", (token, id, name) -> {
+                assertEquals("token", token);
+                assertEquals("id-1", id);
+                assertEquals("Einkauf", name);
+                ShoppingListResponse response = new ShoppingListResponse();
+                response.setId(id);
+                response.setName(name);
+                response.setCreatedAt("server-time");
+                return response;
+            });
+            assertFalse(result.lists.get(0).pendingSync);
+            assertEquals("server-time", result.lists.get(0).createdAt);
+        }
+
+        @Test
+        public void failedOrInvalidCreateKeepsPendingListForRetry() throws Exception {
+            dao.save(new ShoppingListEntity("id-1", "Einkauf", "local-time", true));
+            ShoppingListRepository repository = new ShoppingListRepository(dao, token -> Collections.emptyList());
+            assertThrows(IOException.class, () -> repository.syncNewLists("token", (token, id, name) -> {
+                throw new IOException("lost response");
+            }));
+            assertTrue(dao.getAll().get(0).pendingSync);
+            assertThrows(IOException.class, () -> repository.syncNewLists("token", (token, id, name) -> {
+                ShoppingListResponse response = new ShoppingListResponse();
+                response.setId("wrong-id");
+                response.setName(name);
+                response.setCreatedAt("server-time");
+                return response;
+            }));
+            assertTrue(dao.getAll().get(0).pendingSync);
+            repository.syncNewLists("token", (token, id, name) -> {
+                ShoppingListResponse response = new ShoppingListResponse();
+                response.setId(id);
+                response.setName(name);
+                response.setCreatedAt("server-time");
+                return response;
+            });
+            assertFalse(dao.getAll().get(0).pendingSync);
+        }
+
+        @Test
+        public void failureAfterOneConfirmationKeepsOnlyRemainingListsPending() {
+            dao.save(new ShoppingListEntity("id-1", "A", "local", true));
+            dao.save(new ShoppingListEntity("id-2", "B", "local", true));
+            ShoppingListRepository repository = new ShoppingListRepository(dao, token -> Collections.emptyList());
+            assertThrows(ShoppingListClient.HttpException.class,
+                    () -> repository.syncNewLists("token", (token, id, name) -> {
+                        if (id.equals("id-2")) throw new ShoppingListClient.HttpException(409);
+                        ShoppingListResponse response = new ShoppingListResponse();
+                        response.setId(id);
+                        response.setName(name);
+                        response.setCreatedAt("server");
+                        return response;
+                    }));
+            assertFalse(dao.getAll().get(0).pendingSync);
+            assertTrue(dao.getAll().get(1).pendingSync);
+    }
 }

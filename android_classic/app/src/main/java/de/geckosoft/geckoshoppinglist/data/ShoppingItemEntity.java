@@ -5,6 +5,7 @@ import androidx.room.Entity;
 import androidx.room.ForeignKey;
 import androidx.room.Index;
 import androidx.room.PrimaryKey;
+import androidx.room.ColumnInfo;
 
 @Entity(tableName = "shopping_items",
         foreignKeys = {
@@ -25,6 +26,8 @@ public class ShoppingItemEntity {
     public String articleId;
     public boolean checked;
     public boolean pendingSync;
+    @ColumnInfo(defaultValue = "0")
+    public boolean deleted;
 
     public ShoppingItemEntity(@NonNull String id, @NonNull String listId,
                               @NonNull String articleId, boolean checked, boolean pendingSync) {

@@ -14,6 +14,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import de.geckosoft.geckoshoppinglist.dto.ShoppingListResponse;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -129,5 +131,41 @@ public class ShoppingListClientTest {
                     IOException.class,
                     () -> client.getListNames("test-token"));
         }
+    }
+
+    @Test
+    public void createsListWithClientIdAndBearerToken() throws Exception {
+        server.enqueue(new MockResponse().setResponseCode(201).setBody(
+                "{\"id\":\"id-1\",\"name\":\"Einkauf\",\"createdAt\":\"2026-01-01T10:00:00Z\"}"));
+        ShoppingListResponse result = client.createList("token", "id-1", "Einkauf");
+        assertEquals("id-1", result.getId());
+        RecordedRequest request = server.takeRequest(1, TimeUnit.SECONDS);
+        assertNotNull(request);
+        assertEquals("POST", request.getMethod());
+        assertEquals("/api/shopping-lists", request.getPath());
+        assertEquals("Bearer token", request.getHeader("Authorization"));
+        assertTrue(request.getHeader("Content-Type").startsWith("application/json"));
+        JsonObject body = JsonParser.parseString(request.getBody().readUtf8()).getAsJsonObject();
+        assertEquals("id-1", body.get("id").getAsString());
+        assertEquals("Einkauf", body.get("name").getAsString());
+    }
+
+    @Test
+    public void rejectsWrongOrInvalidCreateResponse() {
+        for (String body : new String[]{
+                "{\"id\":\"other\",\"name\":\"Einkauf\",\"createdAt\":\"2026-01-01\"}",
+                "{\"id\":\"id-1\",\"name\":\"Andere\",\"createdAt\":\"2026-01-01\"}",
+                "{\"id\":\"id-1\",\"name\":\"Einkauf\"}", "not-json"}) {
+            server.enqueue(new MockResponse().setResponseCode(201).setBody(body));
+            assertThrows(IOException.class, () -> client.createList("token", "id-1", "Einkauf"));
+        }
+    }
+
+    @Test
+    public void propagatesCreateConflict() {
+        server.enqueue(new MockResponse().setResponseCode(409));
+        ShoppingListClient.HttpException error = assertThrows(ShoppingListClient.HttpException.class,
+                () -> client.createList("token", "id-1", "Einkauf"));
+        assertEquals(409, error.statusCode);
     }
 }

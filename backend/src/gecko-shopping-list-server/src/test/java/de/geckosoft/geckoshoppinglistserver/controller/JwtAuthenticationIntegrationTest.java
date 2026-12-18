@@ -72,22 +72,24 @@ public class JwtAuthenticationIntegrationTest {
     @Test
     void validBearerTokenAllowsPostWithoutCsrfToken() throws Exception {
         UUID userId = UUID.randomUUID();
+        UUID listId = UUID.randomUUID();
         String token = jwtService.createToken(userId);
         ShoppingList created = new ShoppingList(
-                UUID.randomUUID(), "Wocheneinkauf", Instant.now());
+                listId, "Wocheneinkauf", Instant.now());
 
-        when(shoppingListService.create(null, "Wocheneinkauf")).thenReturn(created);
+        when(shoppingListService.create(listId, "Wocheneinkauf")).thenReturn(created);
 
         mockMvc.perform(post("/api/shopping-lists")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                            {"name": "Wocheneinkauf"}
-                            """))
+                            {"id": "%s", "name": "Wocheneinkauf"}
+                            """.formatted(listId)))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(listId.toString()))
                 .andExpect(jsonPath("$.name").value("Wocheneinkauf"));
 
-        verify(shoppingListService).create(null, "Wocheneinkauf");
+        verify(shoppingListService).create(listId, "Wocheneinkauf");
     }
 
 }

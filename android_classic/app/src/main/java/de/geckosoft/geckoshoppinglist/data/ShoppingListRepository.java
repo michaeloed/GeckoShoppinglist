@@ -12,6 +12,11 @@ public class ShoppingListRepository {
         List<ShoppingListResponse> getLists(String token) throws IOException;
     }
 
+    public interface ListCreator {
+        ShoppingListResponse create(String token, String id, String name) throws IOException;
+    }
+
+    private static final Object SYNC_LOCK = new Object();
     public static class Result {
         public final List<ShoppingListEntity> lists;
         public final boolean cached;
@@ -50,5 +55,20 @@ public class ShoppingListRepository {
         }
         dao.saveAll(entities);
         return new Result(dao.getAll(), false);
+    }
+
+    public Result syncNewLists(String token, ListCreator creator) throws IOException {
+        synchronized (SYNC_LOCK) {
+            for (ShoppingListEntity list : dao.getPending()) {
+                ShoppingListResponse response = creator.create(token, list.id, list.name);
+                if (response == null || !list.id.equals(response.getId())
+                        || !list.name.equals(response.getName())
+                        || response.getCreatedAt() == null || response.getCreatedAt().trim().isEmpty()) {
+                    throw new IOException("Serverantwort passt nicht zur angelegten Einkaufsliste");
+                }
+                dao.confirmCreated(list.id, list.name, response.getCreatedAt());
+            }
+            return load(token);
+        }
     }
 }

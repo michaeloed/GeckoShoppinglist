@@ -31,4 +31,21 @@
     <string name="article_exists">Dieser Artikel ist bereits auf der Liste.</string>
     <string name="items_pending">Nur lokal gespeichert. Synchronisation ist noch nicht verfügbar.</string>
     <string name="item_storage_error">Daten konnten nicht gespeichert oder gelesen werden.</string>
+    <string name="manage_articles">Artikelverwaltung</string>
+    <string name="new_article">Neuer Artikel</string>
+    <string name="edit_article">Artikel bearbeiten</string>
+    <string name="delete_article">Artikel löschen</string>
+    <string name="save">Speichern</string>
+    <string name="delete">Löschen</string>
+    <string name="article_duplicate">Ein Artikel mit diesem Namen existiert bereits.</string>
+    <string name="article_delete_confirmation">„%1$s“ löschen und von allen Einkaufslisten entfernen?</string>
+    <string name="articles_local_notice">Änderungen werden lokal vorgemerkt. Synchronisation ist noch nicht verfügbar.</string>
+    <string name="articles_empty">Noch keine Artikel vorhanden.</string>
+    <string name="article_no_longer_exists">Der Artikel ist nicht mehr verfügbar.</string>
+    <string name="sync_lists">Einkaufslisten abgleichen</string>
+    <string name="sync_lists_loading">Einkaufslisten werden abgeglichen …</string>
+    <string name="sync_lists_failed">Listenabgleich fehlgeschlagen. Lokale Listen bleiben erhalten; bitte erneut versuchen.</string>
+    <string name="sync_lists_auth_failed">Listenabgleich abgelehnt. Bitte erneut anmelden; lokale Listen bleiben erhalten.</string>
+    <string name="sync_lists_conflict">Listenabgleich wegen eines ID-Konflikts abgelehnt. Lokale Listen bleiben erhalten.</string>
+    <string name="sync_lists_done">Listenabgleich abgeschlossen; ausstehende Listen sind markiert. Artikel und Einträge werden noch nicht synchronisiert.</string>
 </resources>

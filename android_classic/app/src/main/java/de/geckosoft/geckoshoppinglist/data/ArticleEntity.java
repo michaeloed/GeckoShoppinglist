@@ -4,6 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.room.Entity;
 import androidx.room.Index;
 import androidx.room.PrimaryKey;
+import androidx.room.ColumnInfo;
 
 @Entity(tableName = "articles", indices = @Index(value = "normalizedName", unique = true))
 public class ArticleEntity {
@@ -15,6 +16,8 @@ public class ArticleEntity {
     @NonNull
     public String normalizedName;
     public boolean pendingSync;
+    @ColumnInfo(defaultValue = "0")
+    public boolean deleted;
 
     public ArticleEntity(@NonNull String id, @NonNull String name,
                          @NonNull String normalizedName, boolean pendingSync) {

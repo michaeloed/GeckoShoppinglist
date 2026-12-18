@@ -50,20 +50,6 @@ public class ShoppingListServiceIntegrationTest {
     }
 
     @Test
-    void savesListWithGeneratedId() {
-        ShoppingList created = service.create("Wocheneinkauf");
-        UUID generatedId = created.getId();
-
-        entityManager.flush();
-        entityManager.clear();
-
-        assertThat(generatedId).isNotNull();
-        ShoppingList saved = repository.findById(generatedId).orElseThrow();
-        assertThat(saved.getName()).isEqualTo("Wocheneinkauf");
-        assertThat(saved.getCreatedAt()).isNotNull();
-    }
-
-    @Test
     void repeatedCreateReturnsExistingList() {
         UUID id = UUID.fromString("00000000-0000-0000-0000-000000000001");
         long countBefore = repository.count();

@@ -1,6 +1,6 @@
 # Backend-Anforderungen und Frontend-Schnittstelle
 
-Stand: 15.12.2026
+Stand: 16.12.2026
 
 Dieses Dokument ist die gemeinsame Grundlage für Backend und Android-Frontend. Es unterscheidet zwischen **Anforderungen**, dem **aktuellen API-Vertrag** und **offenen Entscheidungen**. Geplante Funktionen sind nicht automatisch implementiert. Die Android-spezifischen Anforderungen und der dortige Entwicklungsstand stehen ergänzend in [Android_Requirements.md](Android_Requirements.md).
 
@@ -18,17 +18,26 @@ Die folgenden Anforderungen stammen aus der Frontend-Abstimmung und sind noch ni
 
 - Einkaufslisten sollen Einträge enthalten und von mehreren Geräten aus nutzbar und bearbeitbar sein. Einzelheiten zu Feldern und Bedienung der Einträge sind noch offen.
 - Bereits eingegebene Artikel sollen als wiederverwendbare Artikelvorschläge für jeden Benutzer verfügbar sein, damit sie nicht immer erneut eingegeben werden müssen. Hierfür werden ein gemeinsamer Artikelbestand und passende Backend-Schnittstellen benötigt; diese sind noch nicht implementiert.
+- Artikel sollen angelegt, umbenannt und nach Bestätigung gelöscht werden können.
+  Die Löschung entfernt den Artikel von allen Einkaufslisten und muss samt
+  betroffener Listeneinträge zuverlässig mit anderen Geräten abgeglichen werden.
 - Im Einkaufsmodus bleiben abgehakte Einträge erhalten und werden nach unten sortiert. Konflikte zwischen Offline-Änderungen sollen Benutzern zur Entscheidung angezeigt werden, nicht automatisch mit einem Gewinner aufgelöst werden.
 - Die Android-App soll Listen und Einträge lokal speichern und offline bearbeitbar halten. Lokale Änderungen dürfen bei Verbindungsproblemen nicht verloren gehen und sollen später mit dem Server abgeglichen werden.
 - Der Server stellt den letztlich gemeinsamen Datenstand bereit. Ein Live-Abgleich ist nicht erforderlich; Änderungen dürfen verzögert auf anderen Geräten erscheinen. Bei Verbindung ist ein regelmäßiger Abgleich mehrmals pro Minute gewünscht, wobei die tatsächliche Ausführung insbesondere im Android-Hintergrund eingeschränkt sein kann.
 - Das konkrete Abgleichverfahren, Konfliktregeln und die Behandlung von Löschungen und wiederholten Anfragen sind noch nicht festgelegt. Dafür sind zusätzliche Backend-Schnittstellen erforderlich.
+- Die Android-App arbeitet außer bei Login und Registrierung ausschließlich mit
+  lokal gespeicherten Daten. Ein einzelner Sync-Service pro App-Instanz soll
+  Listen, Artikel und Listeneinträge einschließlich Änderungen und Löschungen
+  regelmäßig mit dem Backend abgleichen; lokale Aktionen können den Abgleich
+  anstoßen, ohne selbst Serverrequests auszuführen. Ein vollständiger Abgleich
+  ist noch nicht implementiert.
 
 ## Status und Rahmen
 
 - Backend: Spring Boot 3.5, Java 21; REST-Endpunkte verwenden JSON.
 - API-Pfad: `/api`; Standard-Port von Spring Boot ist `8080` (nicht projektspezifisch überschrieben).
 - Persistenz: SQLite unter `./data/gecko-shopping-list.db`; Hibernate aktualisiert das Schema beim Start (`ddl-auto=update`).
-- Die Datenbank enthält derzeit Benutzer und Einkaufslisten.
+- Das Datenmodell enthält Benutzer, Einkaufslisten und eine neu angelegte Artikel-Entity. Eine Artikel-API ist noch nicht implementiert.
 - Android-Client: Java laut aktueller Frontend-Abstimmung. Backend und Android werden auch in getrennten Chat-Sessions bearbeitet; Änderungen an Schnittstellen sollen in beiden Dokumenten abgestimmt werden.
 - Lokales HTTP dient der Entwicklung; für den späteren Betrieb ist HTTPS zum Schutz von Zugangsdaten und Tokens vorgesehen. Adresse und konkrete Einrichtung des Raspberry Pi sind noch offen.
 - Die folgenden Endpunkte sind im Code implementiert. Andere hier nicht aufgeführte Funktionen sind nicht als bestehende API vorauszusetzen.
@@ -111,13 +120,75 @@ Anfrage:
 
 ```json
 {
+  "id": "00000000-0000-0000-0000-000000000001",
   "name": "Wocheneinkauf"
 }
 ```
 
-`name` muss nicht leer sein und darf höchstens 100 Zeichen umfassen; außenliegende Leerzeichen werden entfernt. Die Antwort enthält dieselben Felder wie ein Element aus `GET /api/shopping-lists` (`id`, `name`, `createdAt`).
+`id` ist eine verpflichtende, vom Client erzeugte UUID. Anfragen ohne ID ergeben `400 Bad Request`; das ist eine Änderung des bisherigen Vertrags und muss mit dem Android-Client abgestimmt werden. `name` muss nicht leer sein und darf höchstens 100 Zeichen umfassen; außenliegende Leerzeichen werden entfernt. Die Antwort enthält dieselben Felder wie ein Element aus `GET /api/shopping-lists` (`id`, `name`, `createdAt`).
+
+Wird dieselbe ID mit demselben Namen erneut gesendet, antwortet das Backend mit `201 Created` und der bereits vorhandenen Liste. Wird dieselbe ID mit einem anderen Namen verwendet, antwortet es mit `409 Conflict`; POST legt ausschließlich neue Listen an und benennt keine vorhandene Liste um. Das Backend muss dieses Verhalten auch dann gewährleisten, wenn mehrere App-Instanzen dieselbe ID gleichzeitig senden. Eine einzelne App-Instanz soll ihre Synchronisationsversuche pro Liste trotzdem serialisieren.
 
 Ungültige Eingaben ergeben `400`. Es gibt derzeit keine Endpunkte zum Abrufen einer einzelnen Liste, Ändern oder Löschen einer Liste.
+
+### `GET /api/articles`
+
+Erfordert Authentifizierung. Antwort bei Erfolg: `200 OK` und ein JSON-Array
+mit `id` (UUID) und `name` für jeden Artikel, bei leerem Bestand `[]`. Die
+Reihenfolge ist nicht festgelegt.
+
+### `POST /api/articles`
+
+Die Neuanlage ist implementiert. Ein Integrationstest prüft aufeinanderfolgende
+Neuanlagen mit gleichem Namen und unterschiedlichen IDs sowie den Abruf über
+Controller, Service und SQLite. Er verwendet für die Anmeldung einen Testnutzer
+und prüft keine gleichzeitigen Anfragen.
+
+- `POST /api/articles` mit Authentifizierung und JSON-Body aus `id` (UUID) und
+  `name` (String).
+- Bei erfolgreicher Neuanlage oder wenn der Artikel bereits bekannt ist:
+  `200 OK` mit JSON aus der maßgeblichen `id` und dem `name`.
+- Fehlende ID oder leerer Name: `400 Bad Request`. Ist die ID bereits unter
+  einem anderen Namen bekannt, kommt `409 Conflict` als Problem-Detail mit
+  `detail: "Article ID already exists with a different name."`.
+
+- Die App erzeugt beim Offline-Anlegen eine dauerhafte Artikel-UUID und
+  überträgt sie zusammen mit dem Namen.
+- Ist der Name auf dem Server noch nicht bekannt, soll der Server den Artikel
+  mit der übermittelten UUID anlegen.
+- Ist der Name bereits vorhanden, soll der Server den vorhandenen Artikel samt
+  seiner serverseitigen UUID zurückgeben – auch wenn die vom Client gesendete
+  UUID anders lautet. Namen wie „Milch“ und „milch“ gelten als derselbe Artikel.
+- Wird eine bereits bekannte ID mit demselben Namen erneut gesendet, soll der
+  vorhandene Artikel zurückgegeben werden. So kann die App die Neuanlage nach
+  einer verlorenen Antwort wiederholen. Die Namensprüfung berücksichtigt dabei
+  keine Unterschiede in der Groß-/Kleinschreibung.
+- Die Antwort muss die maßgebliche Artikel-ID und den Namen enthalten. Die App
+  muss die zurückgegebene ID auswerten und bei abweichenden IDs den lokalen
+  Artikel dem Serverartikel zuordnen. Zugehörige lokale Listeneinträge und
+  ausstehende Änderungen dürfen dabei ihre Zuordnung nicht verlieren.
+
+Beispiel: Gerät A legt offline `Milch` mit ID `A` an, Gerät B `milch` mit ID
+`B`. Wird A zuerst synchronisiert, legt der Server `Milch` mit ID `A` an.
+Bei der anschließenden Übertragung von B gibt der Server den vorhandenen
+Artikel mit ID `A` zurück. Gerät B ordnet seinen lokalen Artikel `B` dem
+Serverartikel `A` zu. `A` und `B` stehen hier für unterschiedliche UUIDs.
+
+**Unterschied zu Einkaufslisten:** Listen-Neuanlagen werden anhand der ID
+wiedererkannt; ein anderer Name bei gleicher ID führt zu `409`. Bei Artikeln
+führt dagegen ein bereits bekannter Name auch bei *unterschiedlicher* ID zum
+vorhandenen Artikel. Ist die gesendete Artikel-ID bereits unter einem anderen
+Namen bekannt, soll die Neuanlage mit einem Konflikt abgelehnt werden, ohne
+den bestehenden Artikel zu ändern. Dies gilt auch, wenn der gesendete Name
+bereits zu einem anderen Artikel gehört. Eine Umbenennung erfolgt separat,
+vorgesehen ist dafür ein späterer `PATCH`-Endpunkt. Das Verhalten nach
+Löschung ist noch festzulegen.
+
+Ebenfalls offen sind die genauen Vergleichsregeln für Namen (z. B. Leerzeichen
+und Unicode-Sonderfälle), parallele Neuanlagen von verschiedenen Geräten sowie
+Umbenennung und Löschung. Die Zuordnung muss
+auch nach Neustart und Verbindungsfehlern erhalten bleiben; das konkrete
+Abgleichprotokoll ist noch abzustimmen. Der vollständige Offline-Abgleich ist noch nicht verfügbar.
 
 ## Fehler- und JSON-Verhalten
 
@@ -132,9 +203,10 @@ Ungültige Eingaben ergeben `400`. Es gibt derzeit keine Endpunkte zum Abrufen e
 Diese Punkte sind **keine bereits umgesetzten Anforderungen** und sollten vor entsprechender Frontend-Integration geklärt werden:
 
 - **Listen-Zugriff pro Benutzer:** JWTs identifizieren einen Benutzer, aber Einkaufslisten besitzen derzeit keine Benutzerzuordnung. `GET /api/shopping-lists` liefert alle gespeicherten Listen und `POST` speichert ohne Eigentümer. Falls Listen privat sein sollen, müssen Datenmodell und Zugriffskontrolle ergänzt werden.
+- **Gleichzeitige Listen-Neuanlagen:** Der Service serialisiert Aufrufe innerhalb einer Backend-Instanz. Tests für gleichzeitige Aufrufe sind vorhanden; der HTTP-Integrationstest mit nur einer SQLite-Verbindung erzwingt jedoch nicht alle möglichen Abläufe. Mehrere Backend-Prozesse oder externe Datenbankzugriffe sind dadurch nicht abgesichert.
 - **Einträge und Änderungen:** Es gibt noch kein Modell und keine API für Produkte/Positionen (z. B. Menge, erledigt/unerledigt), Reihenfolge oder Änderungen und Löschungen.
-- **Gemeinsamer Artikelbestand:** Datenmodell und API für benutzerübergreifend verfügbare Artikelvorschläge sind noch festzulegen. Offen sind insbesondere Erfassung und Pflege, Erkennung doppelter Artikel, Berechtigungen sowie lokales Vorhalten und Abgleich für die Offline-Nutzung.
-- **Offline-Synchronisation:** Das aktuelle API-Modell erzeugt Listen-IDs auf dem Server. Client-IDs oder eine Zuordnung lokaler und serverseitiger IDs, Erkennung von Änderungen, Konflikte, Löschungen sowie wiederholbare Übertragungen sind für den späteren Abgleich noch festzulegen.
+- **Gemeinsamer Artikelbestand:** Die Grundregeln für clientseitige UUIDs und namensgleiche Artikel stehen oben; API-Vertrag, Konfliktfälle, Berechtigungen und Offline-Abgleich sind noch festzulegen und umzusetzen.
+- **Offline-Synchronisation:** Listen können bereits mit Client-UUID angelegt werden. Für Artikel sind abweichende Server-IDs möglich; die dauerhafte Zuordnung sowie Änderungserkennung, Konflikte, Löschungen und wiederholbare Übertragungen sind noch festzulegen.
 - **CORS:** Eine CORS-Konfiguration ist nicht vorhanden. Für den nativen Android-Client ist Browser-CORS nicht erforderlich; bei einem späteren Browser-Frontend auf einem anderen Origin wäre sie abzustimmen.
 - **WebSocket/Echtzeit:** Eine WebSocket-Abhängigkeit ist vorhanden, aber es gibt derzeit keine implementierte WebSocket-Konfiguration oder Endpunkte. Echtzeit-Synchronisierung ist daher kein verfügbarer Vertrag.
 - **Weitere Authentifizierungsabläufe:** Registrierung gibt kein Token zurück; das Frontend muss anschließend `POST /api/auth/login` aufrufen. Refresh-Token, Logout/Token-Widerruf und Benutzerprofil-Endpunkte sind nicht implementiert. Eine Registrierungsoberfläche für Android ist noch nicht festgelegt. Das Verhalten bei abgelaufenem Token und offline beim App-Start ist noch abzustimmen.
@@ -146,18 +218,28 @@ Die folgenden Punkte sind Anforderungen bzw. Vorschläge, **keine vorhandenen
 Endpunkte und noch kein implementierter Android-Sync**. Der genaue Vertrag muss
 vor der Backend-Implementierung mit dem Android-Client abgestimmt werden.
 
-- **Listen:** Offline angelegte Listen brauchen eine vom Client dauerhaft
-  erzeugte UUID. Der bestehende POST erzeugt seine eigene ID; für zuverlässige
-  Wiederholungen braucht es entweder clientseitige IDs oder eine persistente,
-  idempotente Zuordnung von lokaler zu serverseitiger ID.
+- **Listen:** Der bestehende POST verlangt eine vom Client erzeugte UUID und
+  erkennt aufeinanderfolgende Wiederholungen.
 - **Gemeinsame Artikel:** Artikel mit stabiler ID und Name speichern, lesen und
-  benutzerübergreifend bereitstellen. Erfassung, Änderung und Zusammenführung
-  gleicher Namen einschließlich konkurrierender Offline-Anlagen sind zu
-  definieren. Die App hält ihre Artikel zurzeit nur lokal.
+  benutzerübergreifend bereitstellen. Die Zuordnung gleicher Namen ist oben
+  grundsätzlich beschrieben; das genaue Protokoll einschließlich konkurrierender
+  Offline-Anlagen ist noch zu definieren. Die App hält ihre Artikel zurzeit nur lokal und merkt Löschungen
+  von Artikeln und betroffenen Einträgen dauerhaft vor. Die Löschsemantik,
+  Konfliktbehandlung und Übertragung dieser Markierungen sind abzustimmen.
 - **Listeneinträge:** Stabile Eintrags-ID, Listen-ID, Artikel-ID und Status
   abgehakt/offen lesen und ändern. Einträge bleiben nach dem Abhaken erhalten;
   ein neuer Einkauf kann den Status zurücksetzen. Ob weitere Felder wie Menge
   und Einheit benötigt werden, ist noch offen.
+- **Zusammenführung von Listeneinträgen:** Android erlaubt einen Artikel nur
+  einmal pro Liste. Legen zwei Geräte denselben Artikel offline in derselben
+  Liste mit unterschiedlichen Eintrags-UUIDs und gleichem `checked`-Status an,
+  soll der Server den vorhandenen Eintrag samt seiner ID zurückgeben. Die App
+  muss ihre lokale Eintrags-ID zuordnen. Unterscheiden sich die `checked`-Werte,
+  soll ein Konflikt gemeldet und später vom Benutzer aufgelöst werden, statt
+  einen Status stillschweigend zu überschreiben. Der Vergleich erfolgt anhand
+  der maßgeblichen Server-IDs von Liste und Artikel. Das konkrete API- und
+  Konfliktauflösungsprotokoll ist noch offen. Entity und Repository sind
+  angelegt; Service und API sind noch nicht implementiert.
 - **Änderungsaustausch:** Auch nach Netzwerkunterbrechung müssen wiederholte
   Schreibversuche sicher sein: persistente Änderungs-ID bzw. Idempotenzschlüssel,
   atomare Verarbeitung und eine eindeutige Bestätigung pro Änderung. Abrufbare
@@ -191,7 +273,8 @@ vor der Backend-Implementierung mit dem Android-Client abgestimmt werden.
 ## Aktueller nächster Schritt
 
 Die Android-App unterstützt lokale Listen und Artikel einschließlich Einkaufsmodus
-und Offline-Fortsetzung nach einer früheren Anmeldung. Neue lokale Daten werden
-noch nicht synchronisiert. Die konkreten Verträge für Einträge, gemeinsamen
+und Offline-Fortsetzung nach einer früheren Anmeldung. Neue Einkaufslisten werden
+beim Login und auf manuellen Anstoß übertragen; Artikel und Einträge noch nicht.
+Ein regelmäßiger Hintergrundabgleich fehlt. Die konkreten Verträge für Einträge, gemeinsamen
 Artikelbestand, revisionierte Änderungen und Konfliktauflösung sind als Nächstes
 zwischen Android und Backend abzustimmen.

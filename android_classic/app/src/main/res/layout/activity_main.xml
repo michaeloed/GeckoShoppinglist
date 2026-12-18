@@ -66,6 +66,20 @@
             android:text="@string/create_list"
             android:visibility="gone" />
 
+        <Button
+            android:id="@+id/manageArticlesButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/manage_articles"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/syncListsButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/sync_lists"
+            android:visibility="gone" />
+
         <ListView
             android:id="@+id/shoppingListsView"
             android:layout_width="match_parent"

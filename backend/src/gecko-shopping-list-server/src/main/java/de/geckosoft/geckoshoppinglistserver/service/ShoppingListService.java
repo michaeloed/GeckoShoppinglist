@@ -15,29 +15,27 @@ import java.util.UUID;
 public class ShoppingListService {
     private final ShoppingListRepository shoppingListRepository;
 
-    public ShoppingList create(String name){
-        return create(null, name);
-    }
+    public synchronized ShoppingList create(UUID id, String name) {
+        if (id == null) {
+            throw new IllegalArgumentException("Shopping list id cannot be null");
+        }
 
-    public ShoppingList create(UUID id, String name) {
         if (name == null || name.trim().isBlank()) {
             throw new IllegalArgumentException("Shopping list name cannot be null or blank");
         }
 
         String trimmedName = name.trim();
-        if (id != null) {
-            Optional<ShoppingList> existingList = shoppingListRepository.findById(id);
-            if (existingList.isPresent()) {
-                ShoppingList list = existingList.get();
-                if (!list.getName().equals(trimmedName)) {
-                    throw new ShoppingListAlreadyExistsException("Shopping list with id " + id + " already exists with a different name: " + list.getName());
-                }
-                return list;
+        Optional<ShoppingList> existingList = shoppingListRepository.findById(id);
+        if (existingList.isPresent()) {
+            ShoppingList list = existingList.get();
+            if (!list.getName().equals(trimmedName)) {
+                throw new ShoppingListAlreadyExistsException("Shopping list with id " + id + " already exists with a different name: " + list.getName());
             }
+            return list;
         }
 
         ShoppingList shoppingList = new ShoppingList();
-        shoppingList.setId(id != null ? id : UUID.randomUUID());
+        shoppingList.setId(id);
         shoppingList.setName(name.trim());
         return shoppingListRepository.save(shoppingList);
     }

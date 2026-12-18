@@ -34,6 +34,7 @@ import java.util.UUID;
 import de.geckosoft.geckoshoppinglist.data.AppDatabase;
 import de.geckosoft.geckoshoppinglist.data.ShoppingListEntity;
 import de.geckosoft.geckoshoppinglist.data.ShoppingListRepository;
+import de.geckosoft.geckoshoppinglist.data.ShoppingListSync;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -41,6 +42,7 @@ public class MainActivity extends AppCompatActivity {
     // private  static final String BASE_URL = "http://127.0.0.1:8080/";
     // private static final String BASE_URL = "http://REMOVED_IP:8080/";
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor();
     private EditText emailInput;
     private EditText passwordInput;
     private Button loginButton;
@@ -49,6 +51,8 @@ public class MainActivity extends AppCompatActivity {
     private ArrayAdapter<String> shoppingListAdapter;
     private final List<ShoppingListEntity> visibleLists = new ArrayList<>();
     private Button createListButton;
+    private Button manageArticlesButton;
+    private Button syncListsButton;
     private boolean sessionActive;
 
     private String accessToken;
@@ -86,6 +90,11 @@ public class MainActivity extends AppCompatActivity {
         loginButton.setOnClickListener(v -> startLogin());
         createListButton = findViewById(R.id.createListButton);
         createListButton.setOnClickListener(v -> showCreateListDialog());
+        manageArticlesButton = findViewById(R.id.manageArticlesButton);
+        manageArticlesButton.setOnClickListener(v ->
+                startActivity(new Intent(this, ArticleManagementActivity.class)));
+        syncListsButton = findViewById(R.id.syncListsButton);
+        syncListsButton.setOnClickListener(v -> syncLists());
         shoppingListView.setOnItemClickListener((parent, view, position, id) -> {
             if (sessionActive && position < visibleLists.size()) {
                 Intent intent = new Intent(this, ShoppingActivity.class);
@@ -100,8 +109,12 @@ public class MainActivity extends AppCompatActivity {
             offlineButton.setVisibility(android.view.View.VISIBLE);
         }
         offlineButton.setOnClickListener(v -> {
+            accessToken = null;
+            syncListsButton.setVisibility(android.view.View.GONE);
+            syncListsButton.setEnabled(false);
             sessionActive = true;
             createListButton.setVisibility(android.view.View.VISIBLE);
+            manageArticlesButton.setVisibility(android.view.View.VISIBLE);
             loginStatus.setText(getString(R.string.offline_session,
                     getPreferences(MODE_PRIVATE).getString("last_email", "")));
             refreshLocalLists();
@@ -119,6 +132,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         executor.shutdown();
+        networkExecutor.shutdown();
         super.onDestroy();
     }
 
@@ -141,13 +155,16 @@ public class MainActivity extends AppCompatActivity {
         accessToken = null;
         sessionActive = false;
         createListButton.setVisibility(android.view.View.GONE);
+        manageArticlesButton.setVisibility(android.view.View.GONE);
+        syncListsButton.setVisibility(android.view.View.GONE);
         visibleLists.clear();
         shoppingListAdapter.clear();
         shoppingListsStatus.setText("");
         loginButton.setEnabled(false);
+        findViewById(R.id.offlineButton).setEnabled(false);
         loginStatus.setText(R.string.login_loading);
 
-        executor.execute(() -> {
+        networkExecutor.execute(() -> {
                     try {
                         LoginClient client = new LoginClient(BASE_URL);
                         String token = client.login(email, password);
@@ -160,44 +177,13 @@ public class MainActivity extends AppCompatActivity {
                             getPreferences(MODE_PRIVATE).edit().putString("last_email", email).apply();
                             findViewById(R.id.offlineButton).setVisibility(android.view.View.VISIBLE);
                             createListButton.setVisibility(android.view.View.VISIBLE);
+                            manageArticlesButton.setVisibility(android.view.View.VISIBLE);
+                            syncListsButton.setVisibility(android.view.View.VISIBLE);
                             passwordInput.setText("");
                             loginStatus.setText(R.string.login_success);
-                            shoppingListsStatus.setText(R.string.shopping_lists_loading);
+                            refreshLocalLists();
+                            syncLists();
                         });
-
-                        try {
-                            ShoppingListClient shoppingListClient = new ShoppingListClient(BASE_URL);
-                            ShoppingListRepository repository = new ShoppingListRepository(
-                                    AppDatabase.getInstance(getApplicationContext()).shoppingListDao(),
-                                    shoppingListClient::getListNames);
-                            ShoppingListRepository.Result result = repository.load(token);
-                            runOnUiThread(() -> {
-                                if (isFinishing() || isDestroyed()) {
-                                    return;
-                                }
-                                showLocalShoppingLists(result.lists, result.cached);
-                                loginButton.setEnabled(true);
-                            });
-                        } catch (IOException e) {
-                            Log.w("MainActivity", "Einkaufslisten konnten nicht geladen werden", e);
-                            runOnUiThread(() -> {
-                                if (isFinishing() || isDestroyed()) {
-                                    return;
-                                }
-
-                                shoppingListsStatus.setText(R.string.shopping_lists_error);
-                                loginButton.setEnabled(true);
-                            });
-                        } catch (SQLiteException e) {
-                            Log.e("MainActivity", "Lokaler Speicher ist nicht verfügbar", e);
-                            runOnUiThread(() -> {
-                                if (isFinishing() || isDestroyed()) {
-                                    return;
-                                }
-                                shoppingListsStatus.setText(R.string.shopping_lists_storage_error);
-                                loginButton.setEnabled(true);
-                            });
-                        }
                     } catch (IOException ex) {
                         runOnUiThread(() -> {
                             if (isFinishing() || isDestroyed()) {
@@ -205,9 +191,62 @@ public class MainActivity extends AppCompatActivity {
                             }
                             loginStatus.setText(R.string.login_error);
                             loginButton.setEnabled(true);
+                            findViewById(R.id.offlineButton).setEnabled(true);
                         });
                     }
                 });
+    }
+
+    private void syncLists() {
+        String token = accessToken;
+        if (token == null) return;
+        syncListsButton.setEnabled(false);
+        loginButton.setEnabled(false);
+        findViewById(R.id.offlineButton).setEnabled(false);
+        shoppingListsStatus.setText(R.string.sync_lists_loading);
+        networkExecutor.execute(() -> {
+            try {
+                ShoppingListSync sync = new ShoppingListSync(
+                        AppDatabase.getInstance(getApplicationContext()).shoppingListDao(), BASE_URL);
+                ShoppingListRepository.Result result = sync.run(token);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || !token.equals(accessToken)) return;
+                    refreshLocalLists(result.cached, result.cached
+                            ? R.string.shopping_lists_cached : R.string.sync_lists_done);
+                    syncListsButton.setEnabled(true);
+                    loginButton.setEnabled(true);
+                    findViewById(R.id.offlineButton).setEnabled(true);
+                });
+            } catch (IOException e) {
+                showSyncError(token, e);
+            } catch (SQLiteException e) {
+                Log.e("MainActivity", "Lokaler Speicher ist nicht verfügbar", e);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || !token.equals(accessToken)) return;
+                    shoppingListsStatus.setText(R.string.shopping_lists_storage_error);
+                    syncListsButton.setEnabled(true);
+                    loginButton.setEnabled(true);
+                    findViewById(R.id.offlineButton).setEnabled(true);
+                });
+            }
+        });
+    }
+
+    private void showSyncError(String token, IOException error) {
+        Log.w("MainActivity", "Listenabgleich fehlgeschlagen", error);
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed() || !token.equals(accessToken)) return;
+            int message = R.string.sync_lists_failed;
+            if (error instanceof ShoppingListClient.HttpException) {
+                int code = ((ShoppingListClient.HttpException) error).statusCode;
+                if (code == 401 || code == 403) message = R.string.sync_lists_auth_failed;
+                else if (code == 409) message = R.string.sync_lists_conflict;
+            }
+            refreshLocalLists(true, message);
+            syncListsButton.setEnabled(true);
+            loginButton.setEnabled(true);
+            findViewById(R.id.offlineButton).setEnabled(true);
+        });
     }
 
     void showLocalShoppingLists(List<ShoppingListEntity> lists, boolean cached) {
@@ -228,13 +267,18 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void refreshLocalLists() {
+        refreshLocalLists(true, 0);
+    }
+
+    private void refreshLocalLists(boolean cached, int statusMessage) {
         executor.execute(() -> {
             try {
                 List<ShoppingListEntity> lists =
                         AppDatabase.getInstance(getApplicationContext()).shoppingListDao().getAll();
                 runOnUiThread(() -> {
                     if (!isFinishing() && !isDestroyed() && sessionActive) {
-                        showLocalShoppingLists(lists, true);
+                        showLocalShoppingLists(lists, cached);
+                        if (statusMessage != 0) shoppingListsStatus.setText(statusMessage);
                     }
                 });
             } catch (SQLiteException e) {

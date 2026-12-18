@@ -22,4 +22,14 @@ public class ApiExceptionHandler {
     public ProblemDetail handleShoppingListAlreadyExists(ShoppingListAlreadyExistsException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Shopping list ID already exists with a different name.");
     }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ProblemDetail handleIllegalArgument(IllegalArgumentException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    @ExceptionHandler(ArticleAlreadyExistsException.class)
+    public ProblemDetail handleArticleAlreadyExists(ArticleAlreadyExistsException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Article ID already exists with a different name.");
+    }
 }
