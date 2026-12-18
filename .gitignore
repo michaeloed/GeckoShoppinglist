@@ -212,3 +212,7 @@ http-client.private.env.json
 
 # Lokaler Chat-Export
 copilot/chat.json
+
+# Gradle Wrapper für beide Android-Projekte
+!android/gradle/wrapper/gradle-wrapper.jar
+!android_classic/gradle/wrapper/gradle-wrapper.jar
